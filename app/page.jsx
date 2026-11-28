@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { addItem, getCurrentUser, listItems } from '@/lib/store';
+import { addItem, getCurrentUser, listItems, syncLocalToCloud } from '@/lib/store';
 import { countDueToday } from '@/lib/review';
 import { supabaseReady } from '@/lib/supabase';
 
@@ -66,7 +66,17 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    refreshDue();
+    let alive = true;
+    (async () => {
+      // 先补传本机暂存的记录，再数今天到期数——顺序反了会少算
+      const r = await syncLocalToCloud().catch(() => null);
+      if (!alive) return;
+      if (r?.synced) setNote(`已把本机暂存的 ${r.synced} 条同步到云端。`);
+      refreshDue();
+    })();
+    return () => {
+      alive = false;
+    };
   }, [refreshDue]);
 
   useEffect(() => {
@@ -153,13 +163,9 @@ export default function HomePage() {
       setSource(modeText);
       setNote(payload.fallbackReason ? `注意：${payload.fallbackReason}` : '');
 
-      // 立刻入库：登录了就进数据库，没登录/演示模式就进浏览器本地
+      // 立刻落地：登录了就同时进数据库，没登录就先存在这台机器的浏览器里
       const me = supabaseReady ? await getCurrentUser() : { demo: true, id: 'demo' };
       setUser(me);
-      if (!me) {
-        setNote('整理好了，但还没登录，这条没有保存。');
-        return;
-      }
       try {
         const saved = await addItem({
           content: content || `［图片］${payload.data.ocr || ''}`.slice(0, 2000),
@@ -168,6 +174,9 @@ export default function HomePage() {
           tags: payload.data.tags,
         });
         setSavedAt(saved?.created_at || new Date().toISOString());
+        if (saved?.pending) {
+          setNote('已存到这台电脑上（还没登录，登录后会自动同步到云端）。');
+        }
         refreshDue();
       } catch (e) {
         setNote('整理成功，但保存失败：' + e.message);

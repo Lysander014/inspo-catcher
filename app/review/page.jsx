@@ -173,7 +173,7 @@ export default function ReviewPage() {
         <div className="card">
           <p className="empty" style={{ margin: 0 }}>
             {buckets.soon.length + buckets.later.length > 0
-              ? '今天没有到期的，清空了。'
+              ? '今天没有到期的 —— 下面这些还没到点，想提前看可以直接点「✓ 看过了」。'
               : '还没有任何记录，去记第一条吧。'}
             <Link href="/" style={{ color: 'var(--accent)' }}>
               {' '}
@@ -221,8 +221,11 @@ export default function ReviewPage() {
       )}
 
       {buckets.soon.length > 0 && (
-        <details className="fold">
-          <summary>接下来三天还会到期 · {buckets.soon.length} 条</summary>
+        <details className="fold" open={todoCount === 0}>
+          <summary>
+            接下来三天还会到期 · {buckets.soon.length} 条
+            {todoCount === 0 ? '（今天没有了，想提前看就点卡片上的按钮）' : ''}
+          </summary>
           {buckets.soon.map((it) => (
             <ReviewCard
               key={it.id}

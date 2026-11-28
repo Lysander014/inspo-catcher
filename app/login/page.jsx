@@ -33,8 +33,12 @@ export default function LoginPage() {
       } else if (r.needConfirm) {
         setMsg({ kind: 'ok', text: r.message });
       } else {
-        setMsg({ kind: 'ok', text: mode === 'signin' ? '登录成功，正在跳转…' : '注册成功，正在跳转…' });
-        setTimeout(() => router.push('/'), 600);
+        const moved = r.sync?.synced ? `已把本机暂存的 ${r.sync.synced} 条同步到云端。` : '';
+        setMsg({
+          kind: 'ok',
+          text: mode === 'signin' ? `登录成功，正在跳转…${moved}` : `注册成功，正在跳转…${moved}`,
+        });
+        setTimeout(() => router.push('/'), 800);
       }
     } catch (err) {
       setMsg({ kind: 'error', text: err.message });
