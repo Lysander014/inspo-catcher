@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { deleteItem, listItems } from '@/lib/store';
+import { deleteItem, listItems, updateItemAI } from '@/lib/store';
 import { supabaseReady } from '@/lib/supabase';
 
 const TYPES = ['全部', '灵感', '错题', '待办', '素材'];
@@ -36,6 +36,7 @@ export default function HistoryPage() {
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
   const [type, setType] = useState('全部');
+  const [focusId, setFocusId] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -67,6 +68,12 @@ export default function HistoryPage() {
     });
   }, [items, q, type]);
 
+  useEffect(() => {
+    if (!focusId || loading) return;
+    const el = document.getElementById('item-' + focusId);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [focusId, loading, filtered.length]);
+
   const remove = async (id) => {
     if (!window.confirm('删掉这一条？删了找不回来。')) return;
     try {
@@ -74,6 +81,32 @@ export default function HistoryPage() {
       setItems((prev) => prev.filter((x) => String(x.id) !== String(id)));
     } catch (e) {
       setError(e.message);
+    }
+  };
+
+  // 从回看页点「已经回看过」跳过来：#item-<id> 定位到那一条
+  useEffect(() => {
+    const pick = () => {
+      const m = (window.location.hash || '').match(/^#item-(.+)$/);
+      setFocusId(m ? decodeURIComponent(m[1]) : '');
+    };
+    pick();
+    window.addEventListener('hashchange', pick);
+    return () => window.removeEventListener('hashchange', pick);
+  }, []);
+
+  /** 取消「看过了」：把 reviewedAt 摘掉，它就回到回看队列里 */
+  const undoReviewed = async (it) => {
+    const ai = parseAI(it.ai_result);
+    const next = { ...ai };
+    delete next.reviewedAt;
+    try {
+      await updateItemAI(it.id, next);
+      setItems((prev) =>
+        prev.map((x) => (String(x.id) === String(it.id) ? { ...x, ai_result: next } : x)),
+      );
+    } catch (e) {
+      setError('撤回失败：' + e.message);
     }
   };
 
@@ -157,13 +190,24 @@ export default function HistoryPage() {
 
       {filtered.map((it) => {
         const ai = parseAI(it.ai_result);
+        const focused = focusId && String(it.id) === String(focusId);
         return (
-          <article className="item" key={it.id}>
+          <article
+            className={'item' + (focused ? ' item-focus' : '') + (ai.reviewedAt ? ' item-reviewed' : '')}
+            key={it.id}
+            id={'item-' + it.id}
+          >
             <div className="item-head">
               <span className={'type-badge t-' + (ai.type || '灵感')}>{ai.type || '灵感'}</span>
               <span className="item-time">{fmtTime(it.created_at)}</span>
               {it.scene && <span className="tag">{it.scene}</span>}
+              {ai.reviewedAt && <span className="due-chip due-ok">已回看</span>}
               <span className="item-actions">
+                {ai.reviewedAt && (
+                  <button className="link-quiet" type="button" onClick={() => undoReviewed(it)}>
+                    取消看过
+                  </button>
+                )}
                 <button className="link-danger" type="button" onClick={() => remove(it.id)}>
                   删除
                 </button>
@@ -207,7 +251,7 @@ export default function HistoryPage() {
               </div>
             )}
 
-            <details className="item-raw" style={{ cursor: 'pointer' }}>
+            <details className="item-raw" style={{ cursor: 'pointer' }} open={focused}>
               <summary style={{ color: 'var(--ink-mute)', fontSize: 12.5 }}>原始内容</summary>
               <div style={{ marginTop: 5 }}>{it.content}</div>
             </details>

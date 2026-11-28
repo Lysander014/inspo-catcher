@@ -141,6 +141,25 @@ export default function ReviewPage() {
 
   const snooze = (item) => patchAI(item, { snoozedUntil: tomorrowEvening().toISOString() });
 
+  /** 取消「看过了」：摘掉 reviewedAt，这条就回到队列里 */
+  const undoDone = async (item) => {
+    const ai = { ...parseAI(item.ai_result) };
+    delete ai.reviewedAt;
+    setItems((prev) =>
+      prev.map((x) => (String(x.id) === String(item.id) ? { ...x, ai_result: ai } : x)),
+    );
+    setBusy(true);
+    setError('');
+    try {
+      await updateItemAI(item.id, ai);
+    } catch (e) {
+      setError('撤回失败：' + e.message);
+      load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <>
       <section className="hero">
@@ -256,14 +275,23 @@ export default function ReviewPage() {
 
       {buckets.reviewed.length > 0 && (
         <details className="fold">
-          <summary>已经回看过的 · {buckets.reviewed.length} 条</summary>
+          <summary>已经回看过的 · {buckets.reviewed.length} 条（点标题去灵感库看原文，或点「取消看过」放回队列）</summary>
           {buckets.reviewed.slice(0, 30).map((it) => {
             const ai = parseAI(it.ai_result);
             return (
               <div className="later-row" key={it.id}>
                 <span className={'type-badge t-' + (ai.type || '灵感')}>{ai.type || '灵感'}</span>
-                <span className="later-text">{ai.summary || String(it.content || '').slice(0, 40)}</span>
+                <Link
+                  className="later-text later-link"
+                  href={`/history#item-${encodeURIComponent(String(it.id))}`}
+                  title="去灵感库看这一条"
+                >
+                  {ai.summary || String(it.content || '').slice(0, 40)}
+                </Link>
                 <span className="due-chip due-ok">✓ {fmtTime(ai.reviewedAt)}</span>
+                <button className="link-quiet" type="button" onClick={() => undoDone(it)} disabled={busy}>
+                  取消看过
+                </button>
               </div>
             );
           })}
