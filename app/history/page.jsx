@@ -200,6 +200,13 @@ export default function HistoryPage() {
               </div>
             )}
 
+            {ai.ocr && (
+              <div className="block block-ocr item-meta" style={{ marginTop: 8 }}>
+                <div className="block-label">图片里读到的</div>
+                <div className="block-body ocr-body">{ai.ocr}</div>
+              </div>
+            )}
+
             <details className="item-raw" style={{ cursor: 'pointer' }}>
               <summary style={{ color: 'var(--ink-mute)', fontSize: 12.5 }}>原始内容</summary>
               <div style={{ marginTop: 5 }}>{it.content}</div>

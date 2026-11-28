@@ -583,3 +583,55 @@ textarea.input:focus {
     padding: 10px 15px;
   }
 }
+
+/* ── 图片上传（V1.1） ───────────────────────────── */
+.card-drag {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
+  background: #fbfaff;
+}
+
+.img-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfaf8;
+}
+
+.thumb {
+  width: 96px;
+  height: 96px;
+  flex: 0 0 auto;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  cursor: zoom-in;
+}
+
+.img-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.block-ocr {
+  border-left-color: var(--line);
+}
+
+.ocr-body {
+  white-space: pre-wrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #4a4a55;
+  max-height: 240px;
+  overflow: auto;
+}

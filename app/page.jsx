@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { addItem, getCurrentUser } from '@/lib/store';
 import { supabaseReady } from '@/lib/supabase';
 
@@ -13,12 +13,31 @@ const SAMPLES = [
   '明天英语要默写第三单元单词，还有物理实验报告没交，另外问一下老师动量那块到底怎么判断方向。',
 ];
 
+const MAX_EDGE = 1400; // 图片长边压到这个尺寸，够模型看清且上传快
+
 function fmtTime(iso) {
   try {
     return new Date(iso).toLocaleString('zh-CN', { hour12: false });
   } catch {
     return '';
   }
+}
+
+/** 把用户选的图片压成 JPEG dataURL：长边 1400、质量 0.82，通常 100~250KB */
+async function compressImage(file) {
+  if (!file || !file.type?.startsWith('image/')) throw new Error('这不是图片文件');
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+  const w = Math.round(bitmap.width * scale);
+  const h = Math.round(bitmap.height * scale);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close?.();
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+  return { dataUrl, w, h, bytes: Math.round((dataUrl.length * 3) / 4) };
 }
 
 export default function HomePage() {
@@ -32,6 +51,10 @@ export default function HomePage() {
   const [user, setUser] = useState(undefined);
   const [sampleIdx, setSampleIdx] = useState(0);
   const [savedAt, setSavedAt] = useState('');
+  const [image, setImage] = useState(null); // {dataUrl, w, h, bytes}
+  const [imgBusy, setImgBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const fileRef = useRef(null);
 
   useEffect(() => {
     let alive = true;
@@ -49,9 +72,44 @@ export default function HomePage() {
     setError('');
   };
 
+  const loadImage = useCallback(async (file) => {
+    if (!file) return;
+    setImgBusy(true);
+    setError('');
+    try {
+      const img = await compressImage(file);
+      setImage(img);
+    } catch (e) {
+      setError('图片读不了：' + e.message);
+    } finally {
+      setImgBusy(false);
+    }
+  }, []);
+
+  const onPaste = (e) => {
+    const items = e.clipboardData?.items || [];
+    for (const it of items) {
+      if (it.type?.startsWith('image/')) {
+        const f = it.getAsFile();
+        if (f) {
+          e.preventDefault();
+          loadImage(f);
+          return;
+        }
+      }
+    }
+  };
+
+  const onDrop = (e) => {
+    e.preventDefault();
+    setDragging(false);
+    const f = e.dataTransfer?.files?.[0];
+    if (f) loadImage(f);
+  };
+
   const submit = useCallback(async () => {
     const content = text.trim();
-    if (!content || loading) return;
+    if ((!content && !image) || loading) return;
 
     setLoading(true);
     setError('');
@@ -63,7 +121,7 @@ export default function HomePage() {
       const res = await fetch('/api/ai-process', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content, scene }),
+        body: JSON.stringify({ content, scene, image: image?.dataUrl || '' }),
       });
       const payload = await res.json();
 
@@ -73,8 +131,14 @@ export default function HomePage() {
       }
 
       setResult(payload.data);
-      setSource(payload.source === 'ai' ? 'AI 模型' : '本地规则引擎');
-      setNote(payload.fallbackReason ? 'AI 接口没连上，已自动切到本地规则，结果照样可用。' : '');
+      const modeText =
+        payload.mode === 'vision'
+          ? `视觉模型（${payload.model || 'GLM-4V'}）读图`
+          : payload.source === 'ai'
+            ? 'AI 模型'
+            : '本地规则引擎';
+      setSource(modeText);
+      setNote(payload.fallbackReason ? `注意：${payload.fallbackReason}` : '');
 
       // 立刻入库：登录了就进数据库，没登录/演示模式就进浏览器本地
       const me = supabaseReady ? await getCurrentUser() : { demo: true, id: 'demo' };
@@ -85,7 +149,7 @@ export default function HomePage() {
       }
       try {
         const saved = await addItem({
-          content,
+          content: content || `［图片］${payload.data.ocr || ''}`.slice(0, 2000),
           scene,
           aiResult: payload.data,
           tags: payload.data.tags,
@@ -99,7 +163,7 @@ export default function HomePage() {
     } finally {
       setLoading(false);
     }
-  }, [text, scene, loading, user]);
+  }, [text, scene, loading, image]);
 
   const onKeyDown = (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') submit();
@@ -107,12 +171,15 @@ export default function HomePage() {
 
   const reset = () => {
     setText('');
+    setImage(null);
     setResult(null);
     setNote('');
     setError('');
     setSavedAt('');
     setSource('');
   };
+
+  const canSubmit = (text.trim() || image) && !loading && !imgBusy;
 
   return (
     <>
@@ -141,7 +208,15 @@ export default function HomePage() {
         </div>
       )}
 
-      <div className="card">
+      <div
+        className={'card' + (dragging ? ' card-drag' : '')}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+      >
         <h2 className="card-title">01 · 当时是什么场景</h2>
         <div className="scene-row">
           {SCENES.map((s) => (
@@ -156,37 +231,77 @@ export default function HomePage() {
           ))}
         </div>
 
-        <h2 className="card-title">02 · 原样写下来，不用整理</h2>
+        <h2 className="card-title">02 · 原样写下来，或者拍张照</h2>
         <textarea
           className="input"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="例：数学又错在二次函数求最值，顶点算对了但忘记讨论开口方向……"
+          onPaste={onPaste}
+          placeholder="例：数学又错在二次函数求最值，顶点算对了但忘记讨论开口方向……（也可以直接 Ctrl+V 粘截图，或把错题照片拖进来）"
           maxLength={2000}
         />
 
+        {image && (
+          <div className="img-row">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="thumb" src={image.dataUrl} alt="待识别的图片" />
+            <div className="img-meta">
+              <div>
+                已附一张图 · {image.w}×{image.h} · 约 {Math.round(image.bytes / 1024)} KB
+              </div>
+              <div className="muted">会先让视觉模型把图里的字读出来，再整理成卡片</div>
+            </div>
+            <button className="btn btn-ghost btn-small" type="button" onClick={() => setImage(null)}>
+              移除图片
+            </button>
+          </div>
+        )}
+
         <div className="input-foot">
           <span className="counter">{text.length} / 2000</span>
+          <button
+            className="btn btn-ghost btn-small"
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={imgBusy}
+          >
+            {imgBusy ? '处理图片…' : image ? '换一张图' : '📷 传图片'}
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) loadImage(f);
+            }}
+          />
           <button className="btn btn-ghost btn-small" type="button" onClick={useSample}>
             塞个示例
           </button>
           <span className="spacer" />
-          {text && (
+          {(text || image) && (
             <button className="btn btn-ghost btn-small" type="button" onClick={reset}>
               清空
             </button>
           )}
-          <button className="btn btn-primary" type="button" onClick={submit} disabled={!text.trim() || loading}>
-            {loading ? '整理中…' : 'AI 整理 ▸'}
+          <button className="btn btn-primary" type="button" onClick={submit} disabled={!canSubmit}>
+            {loading ? (image ? '识别中…' : '整理中…') : image ? '识别并整理 ▸' : 'AI 整理 ▸'}
           </button>
         </div>
         <p className="muted" style={{ marginTop: 8 }}>
-          快捷键：Ctrl / ⌘ + Enter 直接提交
+          快捷键：Ctrl / ⌘ + Enter 直接提交 · 图片支持拍照、截图、拖拽、粘贴四种进法
         </p>
       </div>
 
-      {error && <div className="notice notice-error" style={{ marginTop: 16 }}>{error}</div>}
+      {error && (
+        <div className="notice notice-error" style={{ marginTop: 16 }}>
+          {error}
+        </div>
+      )}
 
       {result && (
         <div className="card result" style={{ marginTop: 16 }}>
@@ -245,6 +360,13 @@ export default function HomePage() {
                   {result.schedule_hint}
                   {result.emotion ? ` · 当时状态：${result.emotion}` : ''}
                 </div>
+              </div>
+            )}
+
+            {result.ocr && (
+              <div className="block block-ocr">
+                <div className="block-label">图片里读到的</div>
+                <div className="block-body ocr-body">{result.ocr}</div>
               </div>
             )}
           </div>
