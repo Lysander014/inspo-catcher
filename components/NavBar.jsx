@@ -7,6 +7,7 @@ import { supabase, supabaseReady } from '@/lib/supabase';
 
 const LINKS = [
   { href: '/', label: '记录' },
+  { href: '/review', label: '回看' },
   { href: '/history', label: '灵感库' },
   { href: '/login', label: '账号' },
 ];

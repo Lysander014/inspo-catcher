@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { addItem, getCurrentUser } from '@/lib/store';
+import { addItem, getCurrentUser, listItems } from '@/lib/store';
+import { countDueToday } from '@/lib/review';
 import { supabaseReady } from '@/lib/supabase';
 
 const SCENES = ['课间', '自习', '深夜'];
@@ -54,7 +55,19 @@ export default function HomePage() {
   const [image, setImage] = useState(null); // {dataUrl, w, h, bytes}
   const [imgBusy, setImgBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [dueCount, setDueCount] = useState(0);
   const fileRef = useRef(null);
+
+  // 首页顶部那条「今天有 N 条等你回看」的横幅
+  const refreshDue = useCallback(() => {
+    listItems()
+      .then((rows) => setDueCount(countDueToday(rows)))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshDue();
+  }, [refreshDue]);
 
   useEffect(() => {
     let alive = true;
@@ -155,6 +168,7 @@ export default function HomePage() {
           tags: payload.data.tags,
         });
         setSavedAt(saved?.created_at || new Date().toISOString());
+        refreshDue();
       } catch (e) {
         setNote('整理成功，但保存失败：' + e.message);
       }
@@ -190,6 +204,17 @@ export default function HomePage() {
           <b> 类型、标签、待办、知识点、什么时候再看 </b>，然后存进你自己的灵感库。
         </p>
       </section>
+
+      {dueCount > 0 && (
+        <Link className="due-banner" href="/review">
+          <span className="due-dot" />
+          <span>
+            今天有 <b>{dueCount}</b> 条在等你回看
+          </span>
+          <span className="spacer" />
+          <span className="due-go">去看看 ▸</span>
+        </Link>
+      )}
 
       {!supabaseReady && (
         <div className="notice notice-warn">
