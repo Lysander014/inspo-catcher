@@ -1,9 +1,9 @@
 {
   "name": "inspo-catcher",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -p 3210",
     "build": "next build",
     "start": "next start"
   },

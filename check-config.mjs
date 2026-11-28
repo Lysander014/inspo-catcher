@@ -202,7 +202,7 @@ function summary(results, cfg) {
   if (fail === 0 && warn === 0) {
     console.log(C.ok(C.bold('全绿。重启网站就能用真账号 + 真 AI：')));
     console.log('  双击 启动.cmd，或在该目录执行  npm.cmd run dev');
-    console.log('  打开 http://localhost:3000/login → 注册一个账号试试');
+    console.log('  打开 http://localhost:3210/login → 注册一个账号试试');
   } else if (!cfg?.url && !cfg?.anon && !cfg?.zhipu) {
     console.log(C.warn(C.bold('全部空着 —— 现在是「演示模式」，能完整演示，数据只存这台电脑。')));
     console.log('  答辩只想稳：这样也能讲；要真账号就按上面每条的提示填。');

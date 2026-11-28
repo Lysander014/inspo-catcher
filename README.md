@@ -14,7 +14,9 @@ npm install
 npm run dev
 ```
 
-浏览器打开 <http://localhost:3000> 。
+浏览器打开 <http://localhost:3210> 。
+
+> 端口是 **3210**（不是 3000）—— 本机 3000 常被别的程序占着（比如 SnowLuma/QQ 桥接），`npm run dev` 默认跟着 package.json 走 3210。想临时换：`npm run dev -- -p 3211`。
 
 > 现在打开就是**演示模式**：AI 用本地规则引擎、数据存浏览器 localStorage。功能闭环完整，只是数据不上云、AI 不是真大模型。
 
@@ -145,7 +147,7 @@ inspo-catcher/
 | AI 那栏显示「本地规则引擎」 | 没填 `ZHIPU_API_KEY`，或额度用完，看终端日志 |
 | 注册后登录提示邮箱未验证 | 去邮箱点确认，或关掉 Supabase 的 Confirm email |
 | 部署后页面白 | Vercel 后台没配环境变量，配完要 **Redeploy** |
-| `npm run dev` 端口占用 | `npm run dev -- -p 3001` |
+| `npm run dev` 端口占用 | 默认已经是 3210；还被占就 `npm run dev -- -p 3211` |
 
 ---
 
