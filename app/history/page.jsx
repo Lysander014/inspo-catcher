@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { deleteItem, listItems, updateItemAI } from '@/lib/store';
+import ZoomableImage from '@/components/ZoomableImage';
 import { supabaseReady } from '@/lib/supabase';
 
 const TYPES = ['全部', '灵感', '错题', '待办', '素材'];
@@ -215,6 +216,8 @@ export default function HistoryPage() {
             </div>
 
             <p className="item-body">{ai.summary || String(it.content || '').slice(0, 60)}</p>
+
+            {ai.image?.dataUrl && <ZoomableImage image={ai.image} />}
 
             {ai.tags?.length > 0 && (
               <div className="tags" style={{ marginBottom: 8 }}>

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { listItems, updateItemAI } from '@/lib/store';
+import ZoomableImage from '@/components/ZoomableImage';
 import { buildBuckets, describeDue, dueAtOf, parseAI, tomorrowEvening } from '@/lib/review';
 
 function fmtTime(iso) {
@@ -33,6 +34,8 @@ function ReviewCard({ item, lateDays, onDone, onSnooze, busy }) {
       </div>
 
       <p className="item-body">{ai.summary || String(item.content || '').slice(0, 60)}</p>
+
+      {ai.image?.dataUrl && <ZoomableImage image={ai.image} />}
 
       {ai.tags?.length > 0 && (
         <div className="tags" style={{ marginBottom: 8 }}>

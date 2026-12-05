@@ -14,7 +14,8 @@ const SAMPLES = [
   '明天英语要默写第三单元单词，还有物理实验报告没交，另外问一下老师动量那块到底怎么判断方向。',
 ];
 
-const MAX_EDGE = 1400; // 图片长边压到这个尺寸，够模型看清且上传快
+const MAX_EDGE = 1400; // 给模型看的图：长边 1400，够看清题目、上传也快
+const STORE_EDGE = 1000; // 存进灵感库的图：长边 1000、质量 0.75，逐条约 60~120KB
 
 function fmtTime(iso) {
   try {
@@ -24,21 +25,32 @@ function fmtTime(iso) {
   }
 }
 
-/** 把用户选的图片压成 JPEG dataURL：长边 1400、质量 0.82，通常 100~250KB */
-async function compressImage(file) {
-  if (!file || !file.type?.startsWith('image/')) throw new Error('这不是图片文件');
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
-  const w = Math.round(bitmap.width * scale);
-  const h = Math.round(bitmap.height * scale);
+/** 同一个 bitmap 编两张：big 给模型识别，small 存进灵感库（图要能一直看得见） */
+function encode(bitmap, maxEdge, quality) {
+  const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+  const w = Math.max(1, Math.round(bitmap.width * scale));
+  const h = Math.max(1, Math.round(bitmap.height * scale));
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; // 透明 PNG 转 JPEG 会变黑，先铺白
+  ctx.fillRect(0, 0, w, h);
   ctx.drawImage(bitmap, 0, 0, w, h);
-  bitmap.close?.();
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+  const dataUrl = canvas.toDataURL('image/jpeg', quality);
   return { dataUrl, w, h, bytes: Math.round((dataUrl.length * 3) / 4) };
+}
+
+async function compressImage(file) {
+  if (!file || !file.type?.startsWith('image/')) throw new Error('这不是图片文件');
+  const bitmap = await createImageBitmap(file);
+  try {
+    const big = encode(bitmap, MAX_EDGE, 0.82);
+    const store = encode(bitmap, STORE_EDGE, 0.75);
+    return { ...big, store };
+  } finally {
+    bitmap.close?.();
+  }
 }
 
 export default function HomePage() {
@@ -153,7 +165,18 @@ export default function HomePage() {
         return;
       }
 
-      setResult(payload.data);
+      // 图片跟着记录一起存进 ai_result.image（不加数据库列），灵感库/回看页才看得见图
+      const storeImage = image?.store
+        ? {
+            dataUrl: image.store.dataUrl,
+            w: image.store.w,
+            h: image.store.h,
+            bytes: image.store.bytes,
+          }
+        : null;
+      const aiResult = storeImage ? { ...payload.data, image: storeImage } : payload.data;
+
+      setResult(aiResult);
       const modeText =
         payload.mode === 'vision'
           ? `视觉模型（${payload.model || 'GLM-4V'}）读图`
@@ -170,7 +193,7 @@ export default function HomePage() {
         const saved = await addItem({
           content: content || `［图片］${payload.data.ocr || ''}`.slice(0, 2000),
           scene,
-          aiResult: payload.data,
+          aiResult,
           tags: payload.data.tags,
         });
         setSavedAt(saved?.created_at || new Date().toISOString());
